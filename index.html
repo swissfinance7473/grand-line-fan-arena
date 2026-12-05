@@ -1,0 +1,668 @@
+
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101b2a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Grand Line Fan Arena</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101b2a;color:#fff;font:15px system-ui,sans-serif;overflow:hidden}
+canvas{width:100%;height:100%;position:fixed;inset:0;touch-action:none;outline:none}
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:space-between}
+.top{display:flex;justify-content:space-between;gap:12px}
+.hp{width:min(36vw,230px)}
+.hp b{font-size:11px;letter-spacing:1px;text-shadow:0 1px 3px #000}
+.track{height:9px;border:1px solid #ffffff88;border-radius:20px;background:#111b;overflow:hidden;margin-top:5px}
+.fill{height:100%;background:#71e6a3;transition:width .2s}
+.enemy .fill{background:#ff7164}
+.enemy{text-align:right}
+#notice{align-self:center;background:#101b2acc;border:1px solid #ffffff30;border-radius:20px;padding:8px 16px;font-size:12px;text-align:center;margin-top:12px}
+#controls{display:flex;justify-content:space-between;align-items:end;gap:10px}
+.pad{display:grid;grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,46px);gap:3px}
+.actions{display:grid;grid-template-columns:repeat(2,70px);gap:8px;align-items:end}
+button{pointer-events:auto;color:#fff;background:#142b40c9;border:1px solid #ffffff65;border-radius:17px;font:700 14px system-ui;touch-action:none;user-select:none;-webkit-user-select:none;min-height:44px}
+button:active{background:#34749b}
+button[data-key=up]{grid-column:2}
+button[data-key=left]{grid-row:2;grid-column:1}
+button[data-key=down]{grid-row:2;grid-column:2}
+button[data-key=right]{grid-row:2;grid-column:3}
+.actions button{height:61px;font-size:12px}
+.actions .atk{background:#8c292bd9}
+.actions .power{background:#774c12d9}
+.overlay{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#0b1528e8,#14283dc0)}
+.panel{max-width:510px;width:100%;padding:28px;border:1px solid #f7d99c44;border-radius:25px;background:#132033e8;box-shadow:0 12px 60px #0008}
+.eyebrow{letter-spacing:3px;font-size:10px;color:#edc57d}
+h1{font-size:clamp(34px,8vw,60px);line-height:.95;margin:14px 0;color:#ffe2a5}
+p{line-height:1.55;color:#d4dfeb}
+.panel button{width:100%;background:#e5b963;color:#172131;margin-top:8px;font-size:15px}
+.panel small{color:#aab8ca;display:block;margin-top:14px}
+#home{pointer-events:auto;min-height:32px;padding:6px 12px;font-size:11px}
+#end{display:none}
+#menu{overflow:auto}
+#err{color:#ffb6a8}
+@media(max-height:420px){
+.panel{padding:16px}
+h1{font-size:34px}
+.pad{grid-template-columns:repeat(3,37px);grid-template-rows:repeat(2,37px)}
+.actions button{height:45px}
+p{margin:8px 0}
+}
+</style>
+
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+</head>
+
+<body>
+
+<canvas id="game" aria-label="Arène 3D"></canvas>
+
+<div id="hud">
+<div>
+<div class="top">
+<div class="hp">
+<b>TOI · <span id="pv">100</span> PV</b>
+<div class="track"><div class="fill" id="pbar"></div></div>
+</div>
+
+<button id="home">MENU</button>
+
+<div class="hp enemy">
+<b>RIVAL · <span id="ev">100</span> PV</b>
+<div class="track"><div class="fill" id="ebar"></div></div>
+</div>
+</div>
+<div id="notice">Approche ton rival pour combattre.</div>
+</div>
+
+<div id="controls">
+<div class="pad">
+<button data-key="up">▲</button>
+<button data-key="left">◀</button>
+<button data-key="down">▼</button>
+<button data-key="right">▶</button>
+</div>
+<div class="actions">
+<button data-action="jump">SAUT</button>
+<button data-action="dash">ESQUIVE</button>
+<button class="atk" data-action="attack">ATTAQUE</button>
+<button class="power" data-action="power" id="power">POUVOIR</button>
+</div>
+</div>
+</div>
+
+<div class="overlay" id="menu">
+<div class="panel">
+<div class="eyebrow">FAN PROJECT • ALPHA 01</div>
+<h1>GRAND LINE<br>FAN ARENA</h1>
+<p>Une arène insulaire en véritable 3D. Entraîne-toi au combat face à un rival virtuel.</p>
+<button id="start">ENTRER DANS L’ARÈNE</button>
+<small>Mode solo • Prototype non officiel • Personnages provisoires originaux. Les modes en ligne et tournois ne sont pas encore disponibles.</small>
+<p id="err"></p>
+</div>
+</div>
+
+<div class="overlay" id="end">
+<div class="panel">
+<div class="eyebrow">FIN DU DUEL</div>
+<h1 id="result"></h1>
+<p id="score"></p>
+<button id="again">REJOUER</button>
+<button id="back">MENU</button>
+</div>
+</div>
+
+<script>
+(()=>{
+'use strict';
+
+const $=id=>document.getElementById(id);
+
+if(!window.BABYLON){
+$('err').textContent='Le moteur 3D n’a pas chargé. Vérifie la connexion Internet puis recharge.';
+return;
+}
+
+const B=BABYLON,V=B.Vector3;
+let engine,scene;
+
+try{
+engine=new B.Engine($('game'),true,{stencil:true},true);
+scene=new B.Scene(engine);
+}catch(e){
+$('err').textContent='WebGL indisponible sur ce navigateur.';
+return;
+}
+
+engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/1.5));
+
+scene.clearColor=new B.Color4(.53,.75,.86,1);
+scene.fogMode=B.Scene.FOGMODE_EXP2;
+scene.fogDensity=.012;
+scene.fogColor=new B.Color3(.55,.75,.85);
+
+const cam=new B.FreeCamera('camera',new V(0,7,-12),scene);
+cam.setTarget(new V(0,1,0));
+cam.minZ=.1;
+
+new B.HemisphericLight('sky',new V(0,1,0),scene).intensity=.8;
+
+const sun=new B.DirectionalLight('sun',new V(-.6,-1,.45),scene);
+sun.position=new V(10,18,-10);
+sun.intensity=1.6;
+
+const shadows=new B.ShadowGenerator(512,sun);
+shadows.usePercentageCloserFiltering=true;
+
+function mat(n,r,g,b){
+let m=new B.StandardMaterial(n,scene);
+m.diffuseColor=new B.Color3(r,g,b);
+m.specularColor=new B.Color3(.08,.08,.08);
+return m;
+}
+
+const sand=mat('sand',.79,.65,.42),
+grass=mat('grass',.23,.43,.22),
+rock=mat('rock',.34,.40,.42),
+wood=mat('wood',.36,.22,.11),
+leaf=mat('leaf',.10,.44,.28),
+water=mat('sea',.07,.42,.61),
+skin=mat('skin',.73,.46,.28),
+dark=mat('dark',.10,.13,.18),
+red=mat('red',.78,.16,.13),
+blue=mat('blue',.13,.31,.52),
+gold=mat('gold',.9,.65,.22);
+
+water.specularColor=new B.Color3(.6,.7,.8);
+water.specularPower=80;
+
+function mesh(n,type,o,m,x,y,z,parent=null){
+const a=B.MeshBuilder[type](n,o,scene);
+a.material=m;
+a.parent=parent;
+a.position.set(x,y,z);
+return a;
+}
+
+const sea=mesh('sea','CreateGround',
+{width:220,height:220},water,0,-.8,0);
+
+const island=mesh('island','CreateCylinder',
+{diameter:37,height:1,tessellation:80},sand,0,-.5,0);
+island.receiveShadows=true;
+
+const arena=mesh('arena','CreateCylinder',
+{diameter:27,height:.12,tessellation:80},grass,0,.06,0);
+arena.receiveShadows=true;
+
+const ring=mesh('ring','CreateTorus',
+{diameter:23,thickness:.07,tessellation:80},gold,0,.16,0);
+
+let seed=27;
+
+function rand(){
+seed=(seed*1664525+1013904223)>>>0;
+return seed/4294967296;
+}
+
+for(let i=0;i<18;i++){
+let a=i*6.283/18;
+let r=14+rand()*2.2;
+let x=Math.sin(a)*r;
+let z=Math.cos(a)*r;
+
+let t=mesh('trunk','CreateCylinder',
+{height:3.7,diameterTop:.17,diameterBottom:.42,tessellation:7},
+wood,x,1.8,z);
+
+t.rotation.z=(rand()-.5)*.24;
+
+for(let j=0;j<5;j++){
+let q=j*6.283/5;
+
+let l=mesh('palm','CreateSphere',
+{diameter:1,segments:7},
+leaf,x+Math.sin(q)*.8,3.8,z+Math.cos(q)*.8);
+
+l.scaling.set(.48,.16,1.65);
+l.rotation.y=q;
+}
+
+let s=mesh('rock','CreatePolyhedron',
+{type:1,size:.55+rand()*.5},
+rock,x*.91,.3,z*.91);
+
+s.rotation.y=a;
+}
+
+for(let i=0;i<5;i++){
+let a=i*1.35+.3;
+
+let m=mesh('cliff','CreatePolyhedron',
+{type:1,size:6},
+rock,Math.sin(a)*32,1,Math.cos(a)*32);
+
+m.scaling.set(1,1.3+rand(),1);
+m.rotation.y=a;
+}
+
+function actor(n,x,z,shirt){
+
+const root=new B.TransformNode(n,scene);
+root.position.set(x,.12,z);
+
+function part(n,t,o,m,x,y,z){
+let a=mesh(n,t,o,m,x,y,z,root);
+shadows.addShadowCaster(a);
+return a;
+}
+
+part('body','CreateBox',
+{width:.77,height:.92,depth:.42},
+shirt,0,1.26,0);
+
+part('head','CreateSphere',
+{diameter:.62,segments:12},
+skin,0,2.0,0);
+
+part('hair','CreateSphere',
+{diameter:.65,segments:10},
+dark,0,2.16,-.05).scaling.y=.55;
+
+const l=part('left leg','CreateBox',
+{width:.27,height:.73,depth:.33},
+dark,-.21,.43,0);
+
+const r=part('right leg','CreateBox',
+{width:.27,height:.73,depth:.33},
+dark,.21,.43,0);
+
+const la=part('left arm','CreateBox',
+{width:.23,height:.79,depth:.25},
+skin,-.53,1.25,0);
+
+const ra=part('right arm','CreateBox',
+{width:.23,height:.79,depth:.25},
+skin,.53,1.25,0);
+
+return {root,l,r,la,ra,hp:100,attack:0};
+}
+
+const p=actor('player',0,-4,red);
+const e=actor('rival',0,4,blue);
+
+const keys={};
+
+let active=false,cd=0,enemyCd=0,
+powerCd=0,dashCd=0,jump=0,
+walk=0,flash=0,wins=0;
+
+try{
+wins=Number(localStorage.getItem('gl-wins')||0)||0;
+}catch{}
+
+let effects=[];
+
+function note(s){
+$('notice').textContent=s;
+}
+
+function health(){
+for(let [a,n] of [[p,'p'],[e,'e']]){
+$(n+'v').textContent=a.hp;
+$(n+'bar').style.width=a.hp+'%';
+}
+}
+
+function reset(){
+
+for(let [a,z] of [[p,-4],[e,4]]){
+a.hp=100;
+a.root.position.set(0,.12,z);
+a.root.rotation.y=0;
+a.attack=0;
+}
+
+cd=enemyCd=powerCd=dashCd=jump=0;
+
+Object.keys(keys).forEach(k=>keys[k]=false);
+
+effects.forEach(f=>{
+f.m.dispose();
+f.mat.dispose();
+});
+
+effects=[];
+
+health();
+
+$('menu').style.display='none';
+$('end').style.display='none';
+
+active=true;
+
+note('Approche ton rival pour combattre.');
+}
+
+function finish(win){
+
+active=false;
+
+if(win){
+wins++;
+try{
+localStorage.setItem('gl-wins',String(wins));
+}catch{}
+}
+
+$('result').textContent=win?'VICTOIRE !':'DÉFAITE';
+$('score').textContent='Victoires locales : '+wins;
+$('end').style.display='grid';
+
+}
+
+function flatDist(a,b){
+return Math.hypot(
+a.root.position.x-b.root.position.x,
+a.root.position.z-b.root.position.z);
+}
+
+function face(a,dx,dz){
+a.root.rotation.y=Math.atan2(dx,dz);
+}
+
+function clamp(a){
+let v=a.root.position;
+let d=Math.hypot(v.x,v.z);
+
+if(d>11){
+v.x*=11/d;
+v.z*=11/d;
+}
+}
+
+function effect(a,power){
+
+const m=mesh('shock','CreateTorus',
+{diameter:1,thickness:.1,tessellation:32},
+gold,a.root.position.x,.35,a.root.position.z);
+
+let mm=mat('fx',1,.66,.16);
+mm.emissiveColor=new B.Color3(1,.4,.06);
+m.material=mm;
+
+effects.push({
+m,
+mat:mm,
+t:0,
+max:power?5:2
+});
+
+}
+
+function hit(a,b,n){
+b.hp=Math.max(0,b.hp-n);
+health();
+if(!b.hp)finish(a===p);
+}
+
+function action(s){
+
+if(!active)return;
+
+let dx=e.root.position.x-p.root.position.x;
+let dz=e.root.position.z-p.root.position.z;
+let d=flatDist(p,e);
+
+if(s==='jump'&&!jump){
+jump=.75;
+return;
+}
+
+if(s==='dash'&&!dashCd){
+
+dashCd=1.8;
+
+let x=(keys.right?1:0)-(keys.left?1:0);
+let z=(keys.up?1:0)-(keys.down?1:0);
+
+if(!x&&!z){
+x=-dx;
+z=-dz;
+}
+
+let m=Math.hypot(x,z)||1;
+
+p.root.position.x+=x/m*3;
+p.root.position.z+=z/m*3;
+
+clamp(p);
+return;
+}
+
+if(s==='attack'&&!cd){
+
+cd=.55;
+
+face(p,dx,dz);
+p.attack=.32;
+
+effect(p,false);
+
+if(d<2.6){
+hit(p,e,12);
+note('Attaque réussie !');
+}else{
+note('Trop loin !');
+}
+}
+
+if(s==='power'&&!powerCd){
+
+powerCd=5;
+
+face(p,dx,dz);
+p.attack=.4;
+
+effect(p,true);
+
+if(d<5){
+hit(p,e,27);
+note('Onde de puissance !');
+}else{
+note('Pouvoir hors de portée.');
+}
+}
+
+}
+
+document.querySelectorAll('[data-key]').forEach(b=>{
+
+let k=b.dataset.key;
+
+b.addEventListener('pointerdown',ev=>{
+ev.preventDefault();
+b.setPointerCapture(ev.pointerId);
+keys[k]=true;
+});
+
+for(let t of ['pointerup','pointercancel','lostpointercapture']){
+b.addEventListener(t,()=>keys[k]=false);
+}
+
+});
+
+document.querySelectorAll('[data-action]').forEach(b=>
+b.addEventListener('pointerdown',ev=>{
+ev.preventDefault();
+action(b.dataset.action);
+}));
+
+let map={
+ArrowUp:'up',
+w:'up',
+z:'up',
+ArrowDown:'down',
+s:'down',
+ArrowLeft:'left',
+a:'left',
+q:'left',
+ArrowRight:'right',
+d:'right'
+};
+
+window.addEventListener('keydown',ev=>{
+
+if(map[ev.key]){
+keys[map[ev.key]]=true;
+ev.preventDefault();
+}else if(!ev.repeat){
+
+if(ev.code==='Space'){
+ev.preventDefault();
+action('attack');
+}
+
+if(ev.key==='e')action('power');
+if(ev.key==='Shift')action('dash');
+if(ev.key==='j')action('jump');
+
+}
+});
+
+window.addEventListener('keyup',ev=>{
+if(map[ev.key])keys[map[ev.key]]=false;
+});
+
+window.addEventListener('blur',()=>
+Object.keys(keys).forEach(k=>keys[k]=false));
+
+$('start').onclick=reset;
+$('again').onclick=reset;
+
+function home(){
+active=false;
+$('end').style.display='none';
+$('menu').style.display='grid';
+}
+
+$('home').onclick=home;
+$('back').onclick=home;
+
+function pose(a,m,dt){
+
+a.attack=Math.max(0,a.attack-dt);
+
+let w=m?Math.sin(walk):0;
+
+a.l.rotation.x=w*.55;
+a.r.rotation.x=-w*.55;
+a.la.rotation.x=-w*.45;
+a.ra.rotation.x=a.attack?-1.5:w*.45;
+
+}
+
+engine.runRenderLoop(()=>{
+
+let dt=Math.min(.05,engine.getDeltaTime()/1000);
+
+if(active){
+
+cd=Math.max(0,cd-dt);
+enemyCd=Math.max(0,enemyCd-dt);
+powerCd=Math.max(0,powerCd-dt);
+dashCd=Math.max(0,dashCd-dt);
+
+$('power').textContent=powerCd?
+'POUVOIR '+Math.ceil(powerCd):'POUVOIR';
+
+let x=(keys.right?1:0)-(keys.left?1:0);
+let z=(keys.up?1:0)-(keys.down?1:0);
+let m=Math.hypot(x,z);
+
+if(m){
+p.root.position.x+=x/m*5*dt;
+p.root.position.z+=z/m*5*dt;
+face(p,x,z);
+clamp(p);
+}
+
+jump=Math.max(0,jump-dt);
+
+p.root.position.y=.12+
+(jump?Math.sin(jump/.75*Math.PI)*1.25:0);
+
+let dx=p.root.position.x-e.root.position.x;
+let dz=p.root.position.z-e.root.position.z;
+let d=Math.hypot(dx,dz);
+
+face(e,dx,dz);
+
+if(d>1.8){
+
+e.root.position.x+=dx/d*2.35*dt;
+e.root.position.z+=dz/d*2.35*dt;
+clamp(e);
+
+}else if(!enemyCd&&p.root.position.y<.8){
+
+enemyCd=1.3;
+e.attack=.32;
+hit(e,p,8);
+
+}
+
+walk+=dt*10;
+
+pose(p,m,dt);
+pose(e,d>1.8,dt);
+
+let target=new V(
+p.root.position.x*.60,
+1,
+p.root.position.z*.60+1
+);
+
+cam.position=V.Lerp(
+cam.position,
+new V(target.x,7.8,target.z-11),
+.07
+);
+
+cam.setTarget(target);
+
+}
+
+for(let i=effects.length-1;i>=0;i--){
+
+let f=effects[i];
+f.t+=dt;
+
+let s=1+f.t*10;
+
+f.m.scaling.set(s,1,s);
+f.m.visibility=Math.max(0,1-f.t/(f.max/10));
+
+if(f.t>f.max/10){
+f.m.dispose();
+f.mat.dispose();
+effects.splice(i,1);
+}
+}
+
+scene.render();
+
+});
+
+window.addEventListener('resize',()=>engine.resize());
+
+})();
+</script>
+
+</body>
+</html>
