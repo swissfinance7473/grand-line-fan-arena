@@ -1,0 +1,338 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#063d66">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Grand Line - The New World</title>
+
+<style>
+*{
+ box-sizing:border-box;
+ -webkit-tap-highlight-color:transparent;
+}
+
+body{
+ margin:0;
+ background:#063d66;
+ color:white;
+ font-family:system-ui,sans-serif;
+}
+
+main{
+ min-height:100vh;
+ min-height:100svh;
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ background:radial-gradient(
+ ellipse at top,#45bce9,#063d66 65%,#041827);
+}
+
+.world{
+ position:relative;
+ width:min(100vw,560px);
+ aspect-ratio:941/1620;
+ overflow:hidden;
+ box-shadow:0 0 50px #001c3d;
+}
+
+@supports(height:100svh){
+ .world{
+  width:min(100vw,58.08svh,560px);
+ }
+}
+
+.art{
+ display:block;
+ width:100%;
+ height:100%;
+ object-fit:contain;
+ pointer-events:none;
+ user-select:none;
+ -webkit-user-drag:none;
+}
+
+.zone{
+ position:absolute;
+ display:block;
+ background:transparent;
+ border:0;
+ border-radius:18px;
+ cursor:pointer;
+ touch-action:manipulation;
+ transition:background .15s,box-shadow .15s;
+}
+
+.zone:active{
+ background:#ffdf8533;
+ box-shadow:inset 0 0 22px #ffe591;
+}
+
+.zone:focus-visible{
+ outline:3px solid #fff3a1;
+}
+
+.story{
+ left:4%;
+ top:46%;
+ width:92%;
+ height:15%;
+}
+
+.arena{
+ left:2%;
+ top:62%;
+ width:47%;
+ height:10.5%;
+}
+
+.surf{
+ left:51%;
+ top:62%;
+ width:47%;
+ height:10.5%;
+}
+
+.tournament{
+ left:2%;
+ top:73.5%;
+ width:47%;
+ height:10.5%;
+}
+
+.community{
+ left:51%;
+ top:73.5%;
+ width:47%;
+ height:10.5%;
+}
+
+.settings{
+ left:29%;
+ top:85%;
+ width:42%;
+ height:6%;
+}
+
+.overlay{
+ position:fixed;
+ inset:0;
+ z-index:20;
+ display:grid;
+ place-items:center;
+ padding:20px;
+ background:#001426cc;
+ backdrop-filter:blur(8px);
+}
+
+.overlay[hidden]{
+ display:none;
+}
+
+.panel{
+ width:100%;
+ max-width:420px;
+ max-height:85vh;
+ overflow:auto;
+ padding:25px;
+ border:4px solid #ba8125;
+ border-radius:22px;
+ background:linear-gradient(
+ 145deg,#fff1c8,#e6bc7b);
+ color:#46230f;
+ box-shadow:0 10px 40px #0009,
+ inset 0 0 24px #a9703044;
+ text-align:center;
+}
+
+.panel h1{
+ font-family:Georgia,serif;
+ font-style:italic;
+ font-size:30px;
+ text-transform:uppercase;
+ margin:10px 0;
+ text-shadow:1px 2px #fff8df;
+}
+
+.panel p{
+ line-height:1.6;
+}
+
+.panel button{
+ border:2px solid #e8bb51;
+ border-radius:14px;
+ background:linear-gradient(#a72a21,#621511);
+ color:#fff2cd;
+ padding:15px;
+ width:100%;
+ font-weight:900;
+ font-size:16px;
+ cursor:pointer;
+}
+
+#chapter{
+ padding:15px;
+ background:#b7803922;
+ border:1px solid #a47737;
+ border-radius:12px;
+ margin:15px 0;
+ line-height:1.6;
+}
+
+#chapter[hidden]{
+ display:none;
+}
+
+</style>
+</head>
+
+<body>
+
+<main>
+
+<div class="world">
+
+<img
+ class="art"
+ src="accueil-manga.jpg"
+ alt="Grand Line, The New World">
+
+<button
+ class="zone story"
+ aria-label="Mode histoire"
+ onclick="openMenu('story')">
+</button>
+
+<a
+ class="zone arena"
+ aria-label="Arènes de combat"
+ href="index.html">
+</a>
+
+<a
+ class="zone surf"
+ aria-label="Ocean Surf"
+ href="surf.html">
+</a>
+
+<button
+ class="zone tournament"
+ aria-label="Tournois"
+ onclick="openMenu('tournament')">
+</button>
+
+<button
+ class="zone community"
+ aria-label="Communauté"
+ onclick="openMenu('community')">
+</button>
+
+<button
+ class="zone settings"
+ aria-label="Paramètres"
+ onclick="openMenu('settings')">
+</button>
+
+</div>
+
+</main>
+
+<div class="overlay"
+ id="overlay"
+ role="dialog"
+ aria-modal="true"
+ aria-labelledby="heading"
+ hidden>
+
+<div class="panel">
+
+<div id="symbol" style="font-size:48px">
+🏴‍☠️
+</div>
+
+<h1 id="heading"></h1>
+
+<p id="description"></p>
+
+<div id="chapter" hidden></div>
+
+<button id="close" onclick="closeMenu()">
+RETOUR AU NAVIRE
+</button>
+
+</div>
+
+</div>
+
+<script>
+
+const $=id=>document.getElementById(id);
+
+let previousFocus;
+
+const menus={
+
+ story:{
+  icon:"🗺️",
+  title:"Mode histoire",
+  text:"Embarque pour une aventure à travers les océans. Le mode histoire est en développement.",
+  chapter:"🌴 MONDE 1 — EAST BLUE<br>Chapitre 01 : Romance Dawn<br>🔒 En préparation"
+ },
+
+ tournament:{
+  icon:"🏆",
+  title:"Tournois",
+  text:"Les futures compétitions permettront aux pirates du monde entier de s'affronter. Le serveur multijoueur n'est pas encore disponible."
+ },
+
+ community:{
+  icon:"🏴‍☠️",
+  title:"Communauté",
+  text:"Retrouve bientôt tes amis, crée ton équipage et participe aux aventures de Grand Line. Les comptes et les fonctions communautaires restent à développer."
+ },
+
+ settings:{
+  icon:"⚙️",
+  title:"Paramètres",
+  text:"Grand Line — Version 3.0. Pour installer le jeu sur iPhone, ouvre cette page dans Safari, utilise le menu Partager puis Sur l'écran d'accueil."
+ }
+
+};
+
+function openMenu(name){
+
+ const menu=menus[name];
+
+ previousFocus=document.activeElement;
+
+ $("symbol").textContent=menu.icon;
+ $("heading").textContent=menu.title;
+ $("description").textContent=menu.text;
+
+ $("chapter").hidden=!menu.chapter;
+ $("chapter").innerHTML=menu.chapter||"";
+
+ $("overlay").hidden=false;
+ $("close").focus();
+
+}
+
+function closeMenu(){
+
+ $("overlay").hidden=true;
+
+ if(previousFocus)previousFocus.focus();
+
+}
+
+document.addEventListener("keydown",event=>{
+ if(event.key==="Escape")closeMenu();
+});
+
+</script>
+
+</body>
+</html>
