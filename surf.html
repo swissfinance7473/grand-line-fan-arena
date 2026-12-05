@@ -1,0 +1,435 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Grand Line - Ocean Surf</title>
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071827;color:white;font-family:system-ui;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;padding:16px;pointer-events:none}
+.stats{display:flex;justify-content:space-between;gap:8px}
+.stat{background:#071827bb;padding:10px;border-radius:14px;text-align:center;flex:1}
+.stat b{display:block;color:#ffdb83;font-size:20px}
+#progress{height:6px;background:#ffffff33;border-radius:12px;margin-top:12px;overflow:hidden}
+#bar{height:100%;width:0;background:#ffe19a}
+#controls{position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:15px;right:15px;display:flex;justify-content:space-between}
+button,a{touch-action:none}
+button{color:white;background:#18384ddd;border:1px solid #ffffff66;padding:16px;border-radius:20px;font-weight:bold;font-size:15px}
+button:active{background:#428cb1}
+.control{width:64px;height:64px;font-size:20px}
+.gold{background:#b77821}
+.overlay{position:fixed;inset:0;background:#071827d9;display:grid;place-items:center;padding:20px;overflow:auto}
+.panel{max-width:440px;width:100%;background:#102b40;padding:25px;border:1px solid #e6bd7655;border-radius:28px;text-align:center}
+h1{font-size:38px;line-height:1;color:#ffda90;margin:14px 0}
+small{letter-spacing:3px;color:#dfc28c}
+p{color:#c6dbe8;line-height:1.5}
+.panel button{width:100%;margin-top:9px}
+a{display:block;color:#ffe0a2;margin-top:20px;text-decoration:none}
+#message{text-align:center;margin:15px;text-shadow:0 2px 4px black}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+<div class="stats">
+<div class="stat">VITESSE<b id="speed">0</b>km/h</div>
+<div class="stat">DISTANCE<b id="distance">0</b>m</div>
+<div class="stat">BERRYS<b id="coins">0</b></div>
+</div>
+<div id="progress"><div id="bar"></div></div>
+<div id="message"></div>
+</div>
+
+<div id="controls">
+<div>
+<button class="control" id="left">◀</button>
+<button class="control" id="right">▶</button>
+</div>
+<div>
+<button id="jump">SAUT</button>
+<button class="gold" id="boost">TURBO</button>
+</div>
+</div>
+
+<div class="overlay" id="menu">
+<div class="panel">
+<small>GRAND LINE • V2.1</small>
+<h1>OCEAN<br>SURF</h1>
+<p>Reverse Mountain<br>
+Descends la montagne, évite les obstacles et récupère les berrys.</p>
+<p id="wallet"></p>
+<p id="record"></p>
+<button class="gold" id="start">LANCER LA DESCENTE</button>
+<button id="upgrade">AMÉLIORER LA PLANCHE</button>
+<a href="index.html">⚔️ Retour à Fan Arena</a>
+<p id="error"></p>
+</div>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+
+if(!window.BABYLON){
+ $('error').textContent="Le moteur 3D n'a pas chargé.";
+ return;
+}
+
+const B=BABYLON,V=B.Vector3;
+let engine,scene;
+
+try{
+ engine=new B.Engine($('game'),true);
+ scene=new B.Scene(engine);
+}catch(e){
+ $('error').textContent="WebGL indisponible.";
+ return;
+}
+
+engine.setHardwareScalingLevel(
+ Math.max(1,devicePixelRatio/1.5)
+);
+
+scene.clearColor=new B.Color4(.48,.76,.91,1);
+scene.fogMode=B.Scene.FOGMODE_EXP2;
+scene.fogDensity=.003;
+scene.fogColor=new B.Color3(.48,.76,.91);
+
+const camera=new B.FreeCamera(
+ "camera",new V(0,80,-16),scene
+);
+camera.maxZ=1400;
+camera.minZ=.1;
+
+new B.HemisphericLight(
+ "sky",new V(0,1,0),scene
+).intensity=1.1;
+
+const sun=new B.DirectionalLight(
+ "sun",new V(-1,-2,1),scene
+);
+sun.intensity=1.5;
+
+function mat(name,r,g,b){
+ const m=new B.StandardMaterial(name,scene);
+ m.diffuseColor=new B.Color3(r,g,b);
+ return m;
+}
+
+const sea=mat("sea",.04,.39,.66);
+const track=mat("track",.12,.66,.85);
+const edge=mat("edge",.85,.64,.33);
+const stone=mat("stone",.36,.40,.44);
+const green=mat("green",.12,.48,.25);
+const gold=mat("gold",1,.69,.08);
+const red=mat("red",.85,.12,.12);
+const skin=mat("skin",.76,.49,.28);
+const dark=mat("dark",.08,.12,.18);
+
+gold.emissiveColor=new B.Color3(.35,.19,0);
+
+function mesh(n,type,opt,m,x,y,z,parent=null){
+ const a=B.MeshBuilder[type](n,opt,scene);
+ a.parent=parent;
+ a.material=m;
+ a.position.set(x,y,z);
+ return a;
+}
+
+mesh("ocean","CreateGround",
+ {width:1800,height:1800},sea,0,-8,300);
+
+const length=600;
+const height=z=>70-z*.11+1.8*Math.sin(z/22);
+
+function ribbon(name,left,right,m){
+ const paths=[[],[]];
+
+ for(let z=-20;z<=620;z+=4){
+  paths[0].push(new V(left,height(z),z));
+  paths[1].push(new V(right,height(z),z));
+ }
+
+ const r=B.MeshBuilder.CreateRibbon(name,{
+  pathArray:paths,
+  sideOrientation:B.Mesh.DOUBLESIDE
+ },scene);
+
+ r.material=m;
+}
+
+ribbon("slide",-8,8,track);
+ribbon("railLeft",-8.6,-8,edge);
+ribbon("railRight",8,8.6,edge);
+
+for(let i=0;i<36;i++){
+ const z=i*18;
+ const y=height(z);
+
+ for(const side of [-1,1]){
+  const mountain=mesh("mountain","CreatePolyhedron",
+   {type:1,size:9+(i%4)*2},
+   stone,side*(22+i%5*5),y-13,z);
+
+  mountain.scaling.y=1.8;
+
+  mesh("vegetation","CreateSphere",
+   {diameter:6,segments:6},
+   green,side*19,y-4,z);
+ }
+}
+
+const rider=new B.TransformNode("rider",scene);
+
+mesh("board","CreateBox",
+ {width:1.25,height:.22,depth:3.1},
+ edge,0,.2,0,rider);
+
+mesh("body","CreateCapsule",
+ {height:1.15,radius:.28},
+ red,0,1.35,0,rider);
+
+mesh("head","CreateSphere",
+ {diameter:.57,segments:12},
+ skin,0,2.1,0,rider);
+
+mesh("hat","CreateCylinder",
+ {diameter:.94,height:.13,tessellation:20},
+ edge,0,2.42,0,rider);
+
+for(const side of [-1,1]){
+ mesh("leg","CreateBox",
+  {width:.24,height:.8,depth:.3},
+  dark,side*.23,.73,0,rider);
+
+ const arm=mesh("arm","CreateBox",
+  {width:.2,height:.8,depth:.2},
+  skin,side*.45,1.35,0,rider);
+
+ arm.rotation.z=side*.45;
+}
+
+const objects=[];
+
+for(let i=1;i<=55;i++){
+ const z=i*10;
+ const x=Math.sin(i*1.7)*5.5;
+ const coin=i%4!==0;
+
+ const m=coin
+ ?mesh("berry","CreateTorus",{
+ diameter:.85,thickness:.2,tessellation:16
+ },gold,x,height(z)+1.2,z)
+ :mesh("obstacle","CreatePolyhedron",{
+ type:1,size:1.2
+ },stone,x,height(z)+.7,z);
+
+ if(coin)m.rotation.x=Math.PI/2;
+
+ objects.push({m,x,z,coin,used:false});
+}
+
+let wallet=0,level=1,best=0;
+
+try{
+ wallet=Number(localStorage.getItem("surfWallet"))||0;
+ level=Number(localStorage.getItem("surfLevel"))||1;
+ best=Number(localStorage.getItem("surfBest"))||0;
+}catch{}
+
+function save(){
+ try{
+  localStorage.setItem("surfWallet",wallet);
+  localStorage.setItem("surfLevel",level);
+  localStorage.setItem("surfBest",best);
+ }catch{}
+}
+
+function menu(){
+ $("wallet").textContent=
+ wallet+" berrys • Planche niveau "+level;
+
+ $("record").textContent=best
+ ?"Record : "+best.toFixed(2)+" secondes"
+ :"Aucun record";
+
+ $("upgrade").textContent=
+ "AMÉLIORER • "+level*40+" BERRYS";
+}
+
+$("upgrade").onclick=()=>{
+ const cost=level*40;
+
+ if(wallet>=cost){
+  wallet-=cost;
+  level++;
+  save();
+  menu();
+ }else{
+  $("record").textContent="Berrys insuffisants";
+ }
+};
+
+let active=false,z=0,x=0,speed=0;
+let elapsed=0,coins=0,boost=0,jump=0;
+let left=false,right=false,cooldown=0;
+
+function control(id,set){
+ const b=$(id);
+
+ b.onpointerdown=e=>{
+  e.preventDefault();
+  b.setPointerCapture(e.pointerId);
+  set(true);
+ };
+
+ for(const t of [
+ "pointerup","pointercancel","lostpointercapture"
+ ]){
+  b.addEventListener(t,()=>set(false));
+ }
+}
+
+control("left",v=>left=v);
+control("right",v=>right=v);
+
+window.addEventListener("blur",()=>{
+ left=right=false;
+});
+
+$("jump").onclick=()=>{
+ if(active&&!jump)jump=.95;
+};
+
+$("boost").onclick=()=>{
+ if(active&&!cooldown){
+  boost=2.5;
+  cooldown=7;
+ }
+};
+
+function start(){
+ z=x=coins=elapsed=boost=jump=cooldown=0;
+ speed=8;
+ left=right=false;
+
+ for(const o of objects){
+  o.used=false;
+  o.m.setEnabled(true);
+ }
+
+ $("menu").style.display="none";
+ $("message").textContent="C'est parti !";
+ active=true;
+}
+
+$("start").onclick=start;
+
+function finish(){
+ active=false;
+ wallet+=coins+20;
+
+ if(!best||elapsed<best)best=elapsed;
+
+ save();
+ menu();
+
+ $("start").textContent="REJOUER";
+ $("message").textContent=
+ "ARRIVÉE ! "+elapsed.toFixed(2)+" s";
+
+ $("menu").style.display="grid";
+}
+
+menu();
+
+rider.position.set(0,height(0),0);
+
+engine.runRenderLoop(()=>{
+
+ const dt=Math.min(.05,engine.getDeltaTime()/1000);
+
+ if(active){
+
+  elapsed+=dt;
+  boost=Math.max(0,boost-dt);
+  cooldown=Math.max(0,cooldown-dt);
+  jump=Math.max(0,jump-dt);
+
+  const target=20+level*2+(boost?19:0);
+  speed+=(target-speed)*dt*.9;
+
+  const steer=(right?1:0)-(left?1:0);
+
+  x+=steer*dt*9;
+  x=Math.max(-7,Math.min(7,x));
+
+  z=Math.min(length,z+speed*dt);
+
+  const air=jump
+  ?Math.sin(jump/.95*Math.PI)*2.8:0;
+
+  rider.position.set(x,height(z)+air,z);
+  rider.rotation.z=-steer*.22;
+  rider.rotation.y=steer*.16;
+
+  for(const o of objects){
+   if(o.used)continue;
+
+   if(o.coin)o.m.rotation.y+=dt*2;
+
+   if(Math.abs(o.z-z)<1.9 &&
+      Math.abs(o.x-x)<1.4){
+
+    if(o.coin){
+     coins+=5;
+     o.used=true;
+     o.m.setEnabled(false);
+    }else if(air<1.3){
+     speed*=.4;
+     o.used=true;
+     o.m.setEnabled(false);
+     $("message").textContent="Obstacle !";
+    }
+   }
+  }
+
+  $("speed").textContent=Math.round(speed*3.6);
+  $("distance").textContent=Math.floor(z);
+  $("coins").textContent=coins;
+  $("bar").style.width=z/length*100+"%";
+
+  $("boost").textContent=cooldown
+   ?"TURBO "+Math.ceil(cooldown):"TURBO";
+
+  if(z>=length)finish();
+ }
+
+ const pos=new V(
+  x*.65,height(z)+7,z-15
+ );
+
+ camera.position=B.Vector3.Lerp(
+  camera.position,pos,.12
+ );
+
+ camera.setTarget(
+  new V(x*.45,height(z+13)+1,z+13)
+ );
+
+ scene.render();
+});
+
+window.addEventListener("resize",()=>engine.resize());
+
+})();
+</script>
+</body>
+</html>
